@@ -581,7 +581,7 @@ class MainWindow(QMainWindow):
         splitter.addWidget(right_container)
         splitter.setSizes([750, 650])
         
-        self.tabs.addTab(tab3, "Mission Configuration & Simulation")
+        self.tabs.addTab(tab3, "Simulation Configuration")
 
     def init_tab4_pipeline(self):
         tab4 = QWidget()
@@ -792,7 +792,7 @@ class MainWindow(QMainWindow):
         splitter.addWidget(right_container)
         splitter.setSizes([750, 650])
 
-        self.tabs.addTab(tab4, "Pipeline Execution")
+        self.tabs.addTab(tab4, "Mamma Mia Pipeline Execution")
 
     def update_time_ranges(self):
         try:
@@ -928,6 +928,10 @@ class MainWindow(QMainWindow):
 
     # Tab 2 Logic Methods
     def handle_tab2_map_click(self, event):
+        # Ignore clicks if the zoom or pan toolbar tool is currently active
+        if self.tab2_toolbar.mode != "":
+            return
+        
         if event.xdata is not None and event.ydata is not None:
             target_crs = ccrs.PlateCarree()
             transformed_coords = target_crs.transform_point(event.xdata, event.ydata, self.tab2_canvas.axes.projection)
