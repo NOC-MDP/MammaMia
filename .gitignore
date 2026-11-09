@@ -36,3 +36,5 @@ _site
 site
 *.pdf
 polar_argo
+*.parquet
+simulations
