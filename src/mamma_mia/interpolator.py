@@ -14,11 +14,47 @@ from typing import overload
 import numpy as np
 import pyinterp
 import pyinterp.backends.xarray
+import pyinterp.fill as fill
 import xarray as xr
 import xesmf as xe
 from loguru import logger
 
 from mamma_mia.exceptions import UnknownZarrStore
+
+def _fill_masked(da, nx=3, ny=3, passes=2):
+    """Fill NaNs so no interpolation window contains masked cells.
+
+    1. carry the deepest valid value downward (below-seabed cells)
+    2. loess-fill horizontally at each depth level / time step (land, coasts)
+    """
+    def find(candidates):
+        return next(d for d in da.dims if d.lower() in candidates)
+
+    lon_d = find({"lon", "longitude"})
+    lat_d = find({"lat", "latitude"})
+    dep_d = find({"depth", "deptht", "depthu", "depthv", "depthw", "z"})
+    time_d = find({"time", "time_counter"})
+
+    da = da.transpose(lon_d, lat_d, dep_d, time_d).load()  # loads lazy/zarr data
+    da = da.ffill(dep_d)
+
+    lon_vals = da[lon_d].values
+    is_global = (lon_vals.max() - lon_vals.min()) > 300  # only wrap if ~global
+    lon_axis = pyinterp.Axis(lon_vals, is_circle=is_global)
+    lat_axis = pyinterp.Axis(da[lat_d].values)
+    z_axis = pyinterp.Axis(da[dep_d].values)
+
+    data = da.values.astype("float64")  # copy
+    for t in range(data.shape[3]):
+        vol = data[..., t]
+        for _ in range(passes):
+            if not np.isnan(vol).any():
+                break
+            grid3d = pyinterp.Grid3D(lon_axis, lat_axis, z_axis, vol)
+            vol = fill.loess(grid3d, nx=nx, ny=ny)
+        data[..., t] = vol
+
+    return da.copy(data=data)
 
 
 def interpolate(
@@ -216,8 +252,8 @@ def _create_interpolator(mission: xr.DataTree | None = None, stores: dict | None
             ds["time"] = ds["time"].astype("datetime64[ns]")
             logger.success("regridding successful")
 
-        interpolator[store_key] = pyinterp.backends.xarray.Grid4D(
-            ds[store["variable_name"]], geodetic=True
-        )
+        var = ds[store["variable_name"]]
+        var = _fill_masked(var)
+        interpolator[store_key] = pyinterp.backends.xarray.Grid4D(var, geodetic=True)
     logger.success("interpolator created successfully")
     return interpolator

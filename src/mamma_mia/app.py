@@ -1,8 +1,6 @@
 import sys
-import os
 import re
 from pathlib import Path
-import numpy as np
 import xarray as xr
 from datetime import datetime,timedelta
 from dateutil.relativedelta import relativedelta
@@ -16,6 +14,8 @@ from PyQt6.QtWidgets import (
 )
 from PyQt6.QtCore import Qt, QThread, pyqtSignal
 
+from PyQt6.QtGui import QIcon, QPixmap
+
 import matplotlib
 matplotlib.use('QtAgg')
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
@@ -25,22 +25,18 @@ import cartopy.crs as ccrs
 import cartopy.feature as cfeature
 
 # Attempt to import mamma_mia modules
-try:
-    from mamma_mia import parcels_argo_builder as pab
-    from mamma_mia import (
-        add_mission,
-        create_campaign,
-        create_interpolator,
-        create_mission,
-        create_platform,
-        create_trajectory,
-        fly,
-        get_data,
-    )
-except ImportError:
-    pab = None
-    add_mission = create_campaign = create_interpolator = create_mission = None
-    create_platform = create_trajectory = fly = get_data = None
+
+from mamma_mia import parcels_argo_builder as pab
+from mamma_mia import (
+    add_mission,
+    create_campaign,
+    create_interpolator,
+    create_mission,
+    create_platform,
+    create_trajectory,
+    fly,
+    get_data,
+)
 
 
 class StreamRedirector:
@@ -242,7 +238,7 @@ class MainWindow(QMainWindow):
         self.tabs = QTabWidget()
         self.setCentralWidget(self.tabs)
         
-
+        self.init_tab0_welcome()
         self.init_tab3_config()
         self.init_tab2_generator()
         self.init_tab4_pipeline()
@@ -250,6 +246,55 @@ class MainWindow(QMainWindow):
 
         # Set the default active tab shown on startup (0 = first tab visually)
         self.tabs.setCurrentIndex(0)
+
+    def init_tab0_welcome(self):
+        tab0 = QWidget()
+        main_layout = QVBoxLayout(tab0)
+        main_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        main_layout.setSpacing(20)
+
+        # 1. App Logo (using QPixmap)
+        self.logo_label = QLabel()
+        pixmap = QPixmap("docs/images/mammamia_logo.png")
+        
+        if not pixmap.isNull():
+            self.logo_label.setPixmap(
+                pixmap.scaled(
+                    256, 256,
+                    Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation
+                )
+            )
+        else:
+            # Fallback text if the image file isn't found
+            self.logo_label.setText("[ MAMMA MIA LOGO ]")
+            self.logo_label.setStyleSheet("font-size: 20px; font-weight: bold; color: #2b7a78;")
+        
+        self.logo_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        main_layout.addWidget(self.logo_label)
+
+        # 2. App Title & Subtitle
+        self.title_label = QLabel("Mamma Mia Toolbox")
+        self.title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.title_label.setStyleSheet("font-size: 26px; font-weight: bold; color: #1e1e1e;")
+        main_layout.addWidget(self.title_label)
+
+        self.subtitle_label = QLabel("Simulation & Payload Mission Suite")
+        self.subtitle_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.subtitle_label.setStyleSheet("font-size: 14px; color: #666666;")
+        main_layout.addWidget(self.subtitle_label)
+
+        # 3. Quick Welcome Description / Hint
+        self.desc_label = QLabel(
+            "Welcome! This tab acts as your dashboard overview.<br>"
+            "Navigate to other tabs above to configure trajectories, run simulations, or analyze payloads."
+        )
+        self.desc_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.desc_label.setStyleSheet("font-size: 12px; color: #888888; margin-top: 10px;")
+        main_layout.addWidget(self.desc_label)
+
+        # Add to tab widget with an icon and label
+        self.tabs.insertTab(0, tab0, QIcon("path_to_your_icon.ico"), "Home")
 
     def init_tab1_viewer(self):
         tab1 = QWidget()
@@ -391,7 +436,7 @@ class MainWindow(QMainWindow):
         splitter.addWidget(gen_right_panel)
         splitter.setSizes([450, 950])
         
-        self.tabs.insertTab(0, tab2, "Trajectory Start Points")
+        self.tabs.insertTab(1, tab2, "Trajectory Start Points")
 
     def init_tab3_config(self):
         tab3 = QWidget()
@@ -500,11 +545,15 @@ class MainWindow(QMainWindow):
         self.input_u_var = QLineEdit("uo")
         self.input_v_source = QLineEdit("cmems_mod_glo_phy-cur_anfc_0.083deg_P1M-m")
         self.input_v_var = QLineEdit("vo")
+        self.input_depth_source = QLineEdit("cmems_mod_glo_phy_anfc_0.083deg_static")
+        self.input_depth_var = QLineEdit("deptho")
         
         sensor_form.addRow("U-Velocity Source ID:", self.input_u_source)
         sensor_form.addRow("U-Velocity Variable:", self.input_u_var)
         sensor_form.addRow("V-Velocity Source ID:", self.input_v_source)
         sensor_form.addRow("V-Velocity Variable:", self.input_v_var)
+        sensor_form.addRow("Depth Source ID:", self.input_depth_source)
+        sensor_form.addRow("Depth Variable:", self.input_depth_var)
         scroll_layout.addWidget(sensor_group)
         
         # Kernel Parameters Group
@@ -1052,6 +1101,10 @@ variable_name = "{self.input_u_var.text()}"
 source_id = "{self.input_v_source.text()}"
 variable_name = "{self.input_v_var.text()}"
 
+[specification.sensors.echosounder.bathy]
+source_id = "{self.input_depth_source.text()}"
+variable_name = "{self.input_depth_var.text()}"
+
 [specification.kernel_parameters]
 mindepth = {self.input_mindepth.text()}
 driftdepth = {self.input_driftdepth.text()}
@@ -1230,9 +1283,14 @@ noise_std = {self.input_ctd_pres_noise.text().strip()}
         else:
             QMessageBox.critical(self, "Pipeline Error", f"Pipeline execution failed:\n{summary_msg}")
 
-
-if __name__ == '__main__':
+def main():
     app = QApplication(sys.argv)
+    app_icon = QIcon("docs/images/mammamia_logo.png")
+    app.setWindowIcon(app_icon)
     window = MainWindow()
     window.show()
     sys.exit(app.exec())
+
+if __name__ == '__main__':
+    main()
+

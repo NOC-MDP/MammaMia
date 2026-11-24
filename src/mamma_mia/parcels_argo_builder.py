@@ -53,11 +53,14 @@ def simulate(spec_file:str):
     # Merge into a single xarray.Dataset emulating ds_fields
     ds_fields = xr.merge(datasets)
 
+
     # Select fields
     fields = {
         "U": ds_fields["u_velocity"],
         "V": ds_fields["v_velocity"],
+        "bathy": ds_fields["bathy"]
     }
+
 
     # Convert to SGRID-compliant dataset and create FieldSet
     ds_fset = parcels.convert.copernicusmarine_to_sgrid(fields=fields)
@@ -75,6 +78,38 @@ def simulate(spec_file:str):
     fieldset.add_constant_field("Kh_meridional", spec["kernel_parameters"]['Kh_meridional'])  # m^2/s
     # Set dres (e.g., 0.0001 or smaller depending on your coordinate system/degrees)
     fieldset.dres = spec["kernel_parameters"]['dres']
+    fieldset.bathy_margin = 10.0
+
+    datetime_list = [dt.datetime.strptime(d, "%Y-%m-%dT%H:%M:%SZ") for d in spec['mission_parameters']['datetime_start']]
+
+    lons = spec['mission_parameters']['lon_ini']
+    lats = spec['mission_parameters']['lat_ini']
+    zs   = spec['mission_parameters']['depth_ini']
+    t0   = datetime_list[0]
+
+    # Stage 1: merged xarray dataset (nearest cell, so we see what's in the source)
+    for lon, lat in zip(lons, lats):
+        b = ds_fields["bathy"].sel(latitude=lat, longitude=lon, method="nearest")
+        print(f"merged   : req ({lat:.3f},{lon:.3f}) -> "
+            f"cell ({float(b.latitude):.3f},{float(b.longitude):.3f}) bathy={float(b)}")
+
+    # Stage 2: the dict passed to the converter (same grid, but confirms no change)
+    for lon, lat in zip(lons, lats):
+        print("fields   :", float(fields["bathy"].sel(latitude=lat, longitude=lon, method="nearest")))
+
+    # Stage 3: after SGRID conversion (coordinate names may differ, so inspect first)
+    print(ds_fset["bathy"].dims, list(ds_fset["bathy"].coords))
+
+    # Stage 4: what Parcels itself returns at the particle positions
+    t0 = np.array([np.datetime64(datetime_list[0])], dtype="datetime64[ns]")
+    for lon, lat, z in zip(lons, lats, zs):
+        val = fieldset.bathy.eval(
+            t0,
+            np.array([z], dtype=np.float64),
+            np.array([lat], dtype=np.float64),
+            np.array([lon], dtype=np.float64),
+        )
+        print("fieldset :", lat, lon, val)
 
     # Define a new Particle type including extra Variables
     ArgoParticle = parcels.Particle.add_variable(
@@ -84,7 +119,7 @@ def simulate(spec_file:str):
             parcels.Variable("drift_age", dtype=np.float32, initial=0.0),
         ]
     )
-    datetime_list = [dt.datetime.strptime(d, "%Y-%m-%dT%H:%M:%SZ") for d in spec['mission_parameters']['datetime_start']]
+
     # Initiate Argo floats in the Agulhas Current
     pset = parcels.ParticleSet(
         fieldset=fieldset,

@@ -33,6 +33,7 @@ dependencies = ["loguru>=0.7",
                 "numpy>=2.2",
                 "cartopy>=0.26.0",
                 "dash>=4.4.1",
+                "bottleneck>=1.6.1",
                 "xesmf@git+https://github.com/pangeo-data/xesmf.git",
                 "OceanDataStore>=0.3"
 ]
@@ -52,12 +53,14 @@ glidersim = [   "glidersim@git+https://github.com/NOC-MDP/glidersim",
 parcels = ["parcels>=4.0.1",
            "parquet-tools",
 ]
-
+app = ["pyqt6>=6.12.0"
+]
 all = [         "glidersim@git+https://github.com/NOC-MDP/glidersim",
                 "latlon@git+https://github.com/NOC-MDP/latlon",
                 "GliderNetCDF@git+https://github.com/NOC-MDP/GliderNetCDF",
                 "parcels>=0.4.1",
-                "parquet-tools"
+                "parquet-tools",
+                "pyqt>=6.12.0"
 ]
 
 [project.urls]
@@ -67,3 +70,6 @@ Issues = "https://github.com/NOC-MDP/MammaMia/issues"
 [build-system]
 requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
+
+[project.scripts]
+"mammamia!" = "mamma_mia.app:main"
