@@ -92,7 +92,50 @@ def __create_traj(ds, spec):
         )
     except KeyError:
         logger.warning("yaw key not found in trajectory dataset")
-    return xr.Dataset(data_vars=data_vars, coords=coords)
+    trajectory = xr.Dataset(data_vars=data_vars, coords=coords)
+
+        # Get first and last *valid* (non-NaT) time values
+    time_vals = trajectory.time.values
+    valid_times = time_vals[~pd.isnull(time_vals)]
+    if len(valid_times) == 0:
+        raise ValueError("trajectory contains no valid (non-NaT) time values")
+    t_start = valid_times[0]
+    t_end = valid_times[-1]
+    # write geospatial attributes to allow world search
+    if spec["environment"]["extent"]:
+        trajectory.attrs.update({
+            "geospatial_bounds_crs": "EPSG:4326",
+            "geospatial_bounds_vertical_crs": "EPSG:5831",
+            "geospatial_lat_max": spec["environment"]["extent"]["geospatial_lat_max"],
+            "geospatial_lat_min": spec["environment"]["extent"]["geospatial_lat_min"],
+            "geospatial_lat_units": "degrees",
+            "geospatial_lon_max": spec["environment"]["extent"]["geospatial_lon_max"],
+            "geospatial_lon_min": spec["environment"]["extent"]["geospatial_lon_min"],
+            "geospatial_lon_units": "degrees",
+            "geospatial_vertical_max": spec["environment"]["extent"]["geospatial_vertical_max"],
+            "geospatial_vertical_min": 0,
+            "geospatial_vertical_units": "m",
+            "time_coverage_start": spec["environment"]["extent"]["time_coverage_start"],
+            "time_coverage_end": spec["environment"]["extent"]["time_coverage_end"],
+        })
+    else:
+        trajectory.attrs.update({
+            "geospatial_bounds_crs": "EPSG:4326",
+            "geospatial_bounds_vertical_crs": "EPSG:5831",
+            "geospatial_lat_max": float(trajectory.latitude.max()),
+            "geospatial_lat_min": float(trajectory.latitude.min()),
+            "geospatial_lat_units": "degrees",
+            "geospatial_lon_max": float(trajectory.longitude.max()),
+            "geospatial_lon_min": float(trajectory.longitude.min()),
+            "geospatial_lon_units": "degrees",
+            "geospatial_vertical_max": float(trajectory.depth.max()),
+            "geospatial_vertical_min": float(trajectory.depth.min()),
+            "geospatial_vertical_units": "m",
+            "time_coverage_start": str(np.datetime_as_string(t_start, unit="s")),
+            "time_coverage_end": str(np.datetime_as_string(t_end, unit="s")),
+        })
+
+    return trajectory
 
 
 @overload

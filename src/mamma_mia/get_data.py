@@ -192,8 +192,9 @@ def __get_cmems(
     """
     cmems specific function to download data from CMEMS using copernicusmarinetoolbox
     """
+    variable_list = "_".join(variables)
     zarr_f = (
-        f"{source_id}_{round(geospatial_attrs['geospatial_lon_max'] + excess, 3)}_{round(geospatial_attrs['geospatial_lon_min'] - excess, 3)}_"
+        f"{source_id}_{variable_list}_{round(geospatial_attrs['geospatial_lon_max'] + excess, 3)}_{round(geospatial_attrs['geospatial_lon_min'] - excess, 3)}_"
         f"{round(geospatial_attrs['geospatial_lat_max'] + excess, 3)}_{round(geospatial_attrs['geospatial_lat_min'] - excess, 3)}_"
         f"{round(geospatial_attrs['geospatial_vertical_max'] + excess_depth, 3)}_{
             np.datetime_as_string(

@@ -68,6 +68,7 @@ def _fly(mission: xr.DataTree, interpolators: dict) -> xr.DataTree:
                 "depth": mission.payload[sensor_key][variable_key].depth.values,
                 "time": mission.payload[sensor_key][variable_key].time.values,
             }
+            # TODO add in platform state behavour here, e.g. only generate payload on climbing, diving etc.
             try:
                 result = interpolators[variable_key].quadrivariate(flight)
             except KeyError:

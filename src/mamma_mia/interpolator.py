@@ -165,6 +165,9 @@ def _create_interpolator(mission: xr.DataTree | None = None, stores: dict | None
         stores = mission.attrs["stores"]
     interpolator = {}
     for store_key, store in stores.items():
+        if store_key in interpolator:
+            logger.info(f"store key: {store_key} already exists in interpolator, skipping build")
+            continue
         if store["store"].endswith(".nc"):
             ds = xr.open_dataset(store["store"])
         elif store["store"].endswith(".zarr"):
