@@ -9,6 +9,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from pathlib import Path
 from typing import overload
 
 import numpy as np
@@ -18,6 +19,8 @@ import pyinterp.fill as fill
 import xarray as xr
 import xesmf as xe
 from loguru import logger
+import pickle
+import os
 
 from mamma_mia.exceptions import UnknownZarrStore
 
@@ -102,6 +105,16 @@ def interpolate(
 
     return interpolated_data
 
+GEO_KEYS = (
+    "geospatial_bounds_crs",
+    "geospatial_bounds_vertical_crs",
+    "geospatial_lat_min",
+    "geospatial_lat_max",
+    "geospatial_lon_min",
+    "geospatial_lon_max",
+    "geospatial_vertical_min",
+    "geospatial_vertical_max",
+)
 
 @overload
 def create_interpolator(mission: xr.DataTree) -> dict: ...
@@ -119,7 +132,10 @@ def create_interpolator(mission: xr.DataTree | list[xr.DataTree] | dict) -> dict
     if isinstance(mission, dict):
         return _create_interpolator(stores=mission)
     elif isinstance(mission, list):
-        return [_create_interpolator(mission=m) for m in mission]
+        interpolators = []
+        for m in mission:
+            interpolators.append(_create_interpolator(mission=m))
+        return interpolators
     else:
         return _create_interpolator(mission=mission)
 
@@ -151,6 +167,7 @@ def _create_interpolator(mission: xr.DataTree | None = None, stores: dict | None
         A 4D interpolator (latitude, longitude, depth, time) constructed
         for all available data stores, ready to be passed to `fly` or
         `interpolate`.
+        
     """
     if stores is None:
         stores = {}
@@ -164,6 +181,7 @@ def _create_interpolator(mission: xr.DataTree | None = None, stores: dict | None
             raise ValueError("Either mission or stores must be provided")
         stores = mission.attrs["stores"]
     interpolator = {}
+
     for store_key, store in stores.items():
         if store_key in interpolator:
             logger.info(f"store key: {store_key} already exists in interpolator, skipping build")
@@ -257,6 +275,25 @@ def _create_interpolator(mission: xr.DataTree | None = None, stores: dict | None
 
         var = ds[store["variable_name"]]
         var = _fill_masked(var)
-        interpolator[store_key] = pyinterp.backends.xarray.Grid4D(var, geodetic=True)
-    logger.success("interpolator created successfully")
+        # check to see if interpolator has been cached and either load or build
+
+        # build prefix for interpolator using store name.
+        pickle_prefix = Path(store["store"]).stem
+
+        pkl_path = f"interp_cache/{pickle_prefix}_{store_key}.pkl"
+        # make cache dir if it doesn't already exist
+        os.makedirs("interp_cache", exist_ok=True)
+        if os.path.isfile(pkl_path):
+            logger.info("found interpolator matching store key in cache, loading now..")
+            with open(pkl_path,"rb") as f:
+                interpolator[store_key] = pickle.load(f)
+            logger.success("interpolator loaded successfully")
+        else:
+            logger.info("no suitable interpolated cached, builing now....")
+            interpolator[store_key] = pyinterp.backends.xarray.Grid4D(var, geodetic=True)
+            logger.success("interpolator created successfully, caching now...")
+            with open(pkl_path,"wb") as f:
+                pickle.dump(interpolator[store_key], f, protocol=pickle.HIGHEST_PROTOCOL)
+            logger.info("interpolator cached successfully")
+
     return interpolator
