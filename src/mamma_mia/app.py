@@ -24,6 +24,9 @@ from matplotlib.figure import Figure
 import cartopy.crs as ccrs
 import cartopy.feature as cfeature
 
+import math
+from PyQt6.QtCore import Qt, QThread, pyqtSignal, QSize, QTimer
+
 # Attempt to import mamma_mia modules gracefully
 try:
     from mamma_mia import parcels_argo_builder as pab
@@ -553,6 +556,8 @@ class MainWindow(QMainWindow):
         self.resize(1480, 940)
         self.dtree = None
         self.plotted_collections = []
+        self._release_artists = []   # scatter + labels for release points
+        self._press_pos = None       # pixel pos of a click made while zoom/pan is active
         self.sim_thread = None
         self.pipeline_thread = None
 
@@ -857,6 +862,8 @@ class MainWindow(QMainWindow):
 
         self.release_canvas.mpl_connect('button_press_event', self.handle_release_map_click)
         self.release_canvas.mpl_connect('motion_notify_event', self.handle_release_map_hover)
+        self.release_canvas.mpl_connect('button_release_event', self.handle_release_map_release)
+        self._build_zoom_toast()
 
         splitter.addWidget(right_panel)
         splitter.setSizes([480, 960])
@@ -1411,9 +1418,56 @@ class MainWindow(QMainWindow):
             else:
                 self.cursor_coord_lbl.setText("Outside Arctic Domain (< 60°N)")
 
+    # --- Zoom/pan warning banner -------------------------------------------
+    def _build_zoom_toast(self):
+        self.zoom_toast = QLabel(self.release_canvas)
+        self.zoom_toast.setWordWrap(True)
+        self.zoom_toast.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.zoom_toast.setStyleSheet("""
+            QLabel {
+                background-color: #78350F;
+                color: #FEF3C7;
+                border: 1px solid #F59E0B;
+                border-radius: 8px;
+                padding: 10px 14px;
+                font-size: 11pt;
+                font-weight: 600;
+            }
+        """)
+        self.zoom_toast.hide()
+        self.zoom_toast_timer = QTimer(self)
+        self.zoom_toast_timer.setSingleShot(True)
+        self.zoom_toast_timer.timeout.connect(self.zoom_toast.hide)
+
+    def _show_zoom_toast(self, text):
+        self.zoom_toast.setText(text)
+        self.zoom_toast.setFixedWidth(max(200, min(560, self.release_canvas.width() - 40)))
+        self.zoom_toast.adjustSize()
+        self.zoom_toast.move((self.release_canvas.width() - self.zoom_toast.width()) // 2, 16)
+        self.zoom_toast.raise_()
+        self.zoom_toast.show()
+        self.zoom_toast_timer.start(5000)
+
+    def _active_toolbar_tool(self):
+        """Returns 'Zoom', 'Pan' or None for the release-map toolbar."""
+        mode = str(self.release_toolbar.mode).lower()
+        if not mode:
+            return None
+        return "Pan" if "pan" in mode else "Zoom"
+
+    # --- Map click handling -------------------------------------------------
     def handle_release_map_click(self, event):
-        if self.release_toolbar.mode != "":
+        if event.button != 1:
             return
+
+        # Zoom/pan active: don't add a point, but remember where the press was
+        # so that on release we can tell a single click from a box-zoom drag.
+        if self._active_toolbar_tool() is not None:
+            if event.inaxes == self.release_canvas.axes:
+                self._press_pos = (event.x, event.y)
+            return
+
+        self._press_pos = None
         if event.xdata is not None and event.ydata is not None and event.inaxes == self.release_canvas.axes:
             target_crs = ccrs.PlateCarree()
             lon, lat = target_crs.transform_point(event.xdata, event.ydata, self.release_canvas.axes.projection)
@@ -1434,26 +1488,43 @@ class MainWindow(QMainWindow):
                 self.status_points_lbl.setText(f"Release Points: {self.points_table.rowCount()}")
                 self.status_bar.showMessage(f"Added release point #{row_position + 1} at ({lat:.4f}°N, {lon:.4f}°E)", 4000)
 
-    def remove_selected_release_point(self):
-        selected_rows = self.points_table.selectionModel().selectedRows()
-        if not selected_rows:
+    def handle_release_map_release(self, event):
+        if self._press_pos is None:
             return
-        for index in sorted(selected_rows, reverse=True):
-            self.points_table.removeRow(index.row())
-        self.redraw_release_points()
-        self.status_points_lbl.setText(f"Release Points: {self.points_table.rowCount()}")
+        x0, y0 = self._press_pos
+        self._press_pos = None
+
+        tool = self._active_toolbar_tool()
+        if tool is None or event.x is None or event.y is None:
+            return
+
+        # A drag (box zoom / pan) moves the cursor; a plain click barely does.
+        if math.hypot(event.x - x0, event.y - y0) <= 4:
+            msg = (f"{tool} mode is active, so clicks won't place release points. "
+                   f"Click the {tool.lower()} button in the toolbar again to turn it off, "
+                   f"then click the map to add a point.")
+            self._show_zoom_toast(msg)
+            self.status_bar.showMessage(f"{tool} mode is on – disable it in the map toolbar to place release points.", 5000)
 
     def clear_release_points(self):
         self.points_table.setRowCount(0)
-        self.release_canvas.axes.clear()
-        self.release_canvas.init_map()
-        self.release_canvas.draw()
+        self.redraw_release_points()   # removes markers only, keeps zoom
         self.status_points_lbl.setText("Release Points: 0")
         self.status_bar.showMessage("Cleared all release points.", 3000)
 
     def redraw_release_points(self):
-        self.release_canvas.axes.clear()
-        self.release_canvas.init_map()
+        ax = self.release_canvas.axes
+
+        # Remove only our markers/labels; leave the base map and current view untouched
+        for artist in self._release_artists:
+            try:
+                artist.remove()
+            except (ValueError, NotImplementedError):
+                pass
+        self._release_artists.clear()
+
+        xlim, ylim = ax.get_xlim(), ax.get_ylim()
+
         lats, lons = [], []
         for row in range(self.points_table.rowCount()):
             try:
@@ -1465,16 +1536,32 @@ class MainWindow(QMainWindow):
                 continue
 
         if lats and lons:
-            self.release_canvas.axes.scatter(
+            sc = ax.scatter(
                 lons, lats, marker='o', s=80, facecolor='#2DD4BF', edgecolor='#0F172A',
                 linewidth=1.3, transform=ccrs.PlateCarree(), zorder=4
             )
+            self._release_artists.append(sc)
             for idx, (lon, lat) in enumerate(zip(lons, lats), 1):
-                self.release_canvas.axes.text(
+                txt = ax.text(
                     lon, lat, f"  R{idx}", color='#F8FAFC', fontsize=10, fontweight='bold',
                     transform=ccrs.PlateCarree(), zorder=5
                 )
-        self.release_canvas.draw()
+                self._release_artists.append(txt)
+
+        # Belt and braces: make sure adding artists never changes the view
+        ax.set_xlim(xlim)
+        ax.set_ylim(ylim)
+        self.release_canvas.draw_idle()
+
+    def remove_selected_release_point(self):
+        selected_rows = self.points_table.selectionModel().selectedRows()
+        if not selected_rows:
+            return
+        for index in sorted(selected_rows, reverse=True):
+            self.points_table.removeRow(index.row())
+        self.redraw_release_points()
+        self.status_points_lbl.setText(f"Release Points: {self.points_table.rowCount()}")
+
 
     # ==========================================================================
     # TAB 2 (SIMULATION CONFIG) METHODS
