@@ -553,7 +553,8 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Mamma Mia Toolbox — Ocean Simulation & Payload Suite")
-        self.resize(1480, 940)
+        screen = QApplication.primaryScreen().availableGeometry()
+        self.resize(int(screen.width() * 0.95), int(screen.height() * 0.9))
         self.dtree = None
         self.plotted_collections = []
         self._release_artists = []   # scatter + labels for release points
@@ -587,7 +588,7 @@ class MainWindow(QMainWindow):
         self.tabs.setCurrentIndex(0)
 
     def _detect_next_run_dir(self) -> str:
-        sims_dir = Path("./simulations")
+        sims_dir = Path("./workspace")
         sims_dir.mkdir(parents=True, exist_ok=True)
         pattern = re.compile(r"^run_(\d+)$")
         max_num = 0
@@ -596,7 +597,7 @@ class MainWindow(QMainWindow):
                 match = pattern.match(item.name)
                 if match:
                     max_num = max(max_num, int(match.group(1)))
-        return f"./simulations/run_{max_num + 1:03d}"
+        return f"./workspace/run_{max_num + 1:03d}"
 
     def _tint_icon(self, icon: QIcon, hex_color: str) -> QIcon:
         """Recolors a QIcon's non-transparent pixels so dark Matplotlib icons show clearly on dark UI."""
@@ -834,11 +835,9 @@ class MainWindow(QMainWindow):
 
         left_layout.addWidget(points_group)
 
-        next_step_btn = QPushButton("Proceed to Step 2: Simulation Config →")
-        next_step_btn.setObjectName("PrimaryBtn")
-        next_step_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        next_step_btn.clicked.connect(lambda: self.tabs.setCurrentIndex(2))
-        left_layout.addWidget(next_step_btn)
+        left_layout.addWidget(
+            self._make_next_step_button("Proceed to Step 2: Simulation Config →", 2)
+        )
 
         splitter.addWidget(left_panel)
 
@@ -1030,6 +1029,10 @@ class MainWindow(QMainWindow):
 
         toml_layout.addLayout(btn_action_layout)
         left_layout.addWidget(toml_preview_group)
+
+        left_layout.addWidget(
+            self._make_next_step_button("Proceed to Step 3: Pipeline Execution →", 3)
+        )
 
         splitter.addWidget(left_container)
 
@@ -1245,6 +1248,10 @@ class MainWindow(QMainWindow):
         pipe_toml_layout.addLayout(btn_action_layout)
         left_layout.addWidget(pipe_toml_preview_group)
 
+        left_layout.addWidget(
+            self._make_next_step_button("Proceed to Step 4: Payload Viewer →", 4)
+        )
+
         splitter.addWidget(left_container)
 
         right_container = QWidget()
@@ -1283,6 +1290,13 @@ class MainWindow(QMainWindow):
         layout.addWidget(w2)
         return container
 
+    def _make_next_step_button(self, text: str, target_index: int) -> QPushButton:
+            btn = QPushButton(text)
+            btn.setObjectName("PrimaryBtn")
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.clicked.connect(lambda: self.tabs.setCurrentIndex(target_index))
+            return btn
+    
     # --------------------------------------------------------------------------
     # TAB 4: PAYLOAD SENSOR VIEWER (STEP 4)
     # --------------------------------------------------------------------------

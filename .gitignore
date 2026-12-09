@@ -38,3 +38,5 @@ site
 polar_argo
 *.parquet
 simulations
+*_missions
+workspace

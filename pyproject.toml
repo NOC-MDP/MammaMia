@@ -60,7 +60,7 @@ all = [         "glidersim@git+https://github.com/NOC-MDP/glidersim",
                 "GliderNetCDF@git+https://github.com/NOC-MDP/GliderNetCDF",
                 "parcels>=0.4.1",
                 "parquet-tools",
-                "pyqt>=6.12.0"
+                "pyqt6>=6"
 ]
 
 [project.urls]
@@ -72,4 +72,4 @@ requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project.scripts]
-"mammamia!" = "mamma_mia.app:main"
+"mammamia!" = "mamma_mia.workspace:main"
