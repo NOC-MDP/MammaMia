@@ -1017,8 +1017,8 @@ class MainWindow(QMainWindow):
         toml_layout.addWidget(self.toml_editor)
 
         btn_action_layout = QHBoxLayout()
-        self.preview_toml_btn = QPushButton("Generate / Refresh TOML")
-        self.preview_toml_btn.clicked.connect(self.build_toml_string)
+        self.preview_toml_btn = QPushButton("Generate / Save TOML")
+        self.preview_toml_btn.clicked.connect(self.generate_sim_toml)
         btn_action_layout.addWidget(self.preview_toml_btn)
 
         self.run_sim_btn = QPushButton("▶  Run Parcels Simulation")
@@ -1235,8 +1235,8 @@ class MainWindow(QMainWindow):
         pipe_toml_layout.addWidget(self.pipeline_toml_editor)
 
         btn_action_layout = QHBoxLayout()
-        self.preview_pipeline_toml_btn = QPushButton("Generate / Refresh TOML")
-        self.preview_pipeline_toml_btn.clicked.connect(self.build_pipeline_toml_string)
+        self.preview_pipeline_toml_btn = QPushButton("Generate / Save TOML")
+        self.preview_pipeline_toml_btn.clicked.connect(self.generate_pipeline_toml)
         btn_action_layout.addWidget(self.preview_pipeline_toml_btn)
 
         self.run_pipeline_btn = QPushButton("▶  Run Mamma Mia Pipeline")
@@ -1576,6 +1576,42 @@ class MainWindow(QMainWindow):
         self.redraw_release_points()
         self.status_points_lbl.setText(f"Release Points: {self.points_table.rowCount()}")
 
+    # ==========================================================================
+    # TOML WRITING (GENERATE WITHOUT RUNNING)
+    # ==========================================================================
+    def _write_toml_file(self, path: Path, content: str, log_fn) -> bool:
+        """Write TOML content to disk, creating parent dirs. Returns True on success."""
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+        except OSError as e:
+            QMessageBox.critical(self, "Write Failed", f"Could not write TOML to:\n{path}\n\n{e}")
+            log_fn(f"[ERROR] Failed to write TOML: {e}")
+            return False
+        log_fn(f"[SUCCESS] TOML written to {path.resolve()}")
+        self.status_bar.showMessage(f"TOML saved: {path}", 5000)
+        return True
+
+    def generate_sim_toml(self):
+        output_dir = self.input_sim_folder.text().strip()
+        spec_filename = self.input_spec_filename.text().strip()
+        if not output_dir or not spec_filename:
+            QMessageBox.warning(self, "Missing Path", "Please specify both a simulation folder and spec filename.")
+            return
+        toml_content = self.build_toml_string()
+        if not toml_content:
+            return
+        self._write_toml_file(Path(output_dir) / spec_filename, toml_content, self.append_sim_log)
+
+    def generate_pipeline_toml(self):
+        spec_file = self.input_pipeline_spec.text().strip()
+        if not spec_file:
+            QMessageBox.warning(self, "Missing Spec File", "Please select a valid specification TOML path.")
+            return
+        toml_content = self.build_pipeline_toml_string()
+        if not toml_content:
+            return
+        self._write_toml_file(Path(spec_file), toml_content, self.append_pipeline_log)
 
     # ==========================================================================
     # TAB 2 (SIMULATION CONFIG) METHODS

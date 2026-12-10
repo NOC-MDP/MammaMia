@@ -16,8 +16,8 @@ def simulate():
     parser = argparse.ArgumentParser(description="Run the simulation.")
     parser.add_argument(
         "--spec_file",
-        default="simulation_spec.toml",
-        help="Path to the simulation spec TOML file (default: simulation_spec.toml)",
+        required=True,
+        help="Path to the simulation spec TOML file",
     )
     args = parser.parse_args()
     pab.simulate(spec_file=args.spec_file)
@@ -27,8 +27,8 @@ def build_interpolator():
     parser = argparse.ArgumentParser(description="Run the simulation.")
     parser.add_argument(
         "--spec_file",
-        default="pipeline_mission_spec.toml",
-        help="Path to the pipeline spec TOML file (default: pipeline_mission_spec.toml)",
+        required=True,
+        help="Path to the pipeline spec TOML file",
     )
     args = parser.parse_args()
     stores = get_extent(spec_file=args.spec_file)
