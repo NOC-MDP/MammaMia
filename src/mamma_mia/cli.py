@@ -21,3 +21,15 @@ def simulate():
     )
     args = parser.parse_args()
     pab.simulate(spec_file=args.spec_file)
+
+def build_interpolator():
+    from mamma_mia import create_interpolator, get_extent
+    parser = argparse.ArgumentParser(description="Run the simulation.")
+    parser.add_argument(
+        "--spec_file",
+        default="simulation_spec.toml",
+        help="Path to the simulation spec TOML file (default: simulation_spec.toml)",
+    )
+    args = parser.parse_args()
+    stores = get_extent(spec_file=args.spec_file)
+    create_interpolator(mission=stores)
