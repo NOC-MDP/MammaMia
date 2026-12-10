@@ -74,3 +74,4 @@ build-backend = "setuptools.build_meta"
 [project.scripts]
 "mammamia!" = "mamma_mia.workspace:main"
 "simulate!" = "mamma_mia.cli:simulate"
+"build!" = "mamma_mia.cli:build_interpolator"
