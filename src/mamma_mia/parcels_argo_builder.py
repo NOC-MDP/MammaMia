@@ -23,6 +23,18 @@ from mamma_mia.argo_kernel import ArgoVerticalMovement
 from mamma_mia.get_data import get_parcels_data
 
 
+def ClampNorthPole(particles, fieldset):
+    max_lat = 89.9  # Set safely within your CMEMS grid's max latitude
+    # If current y + proposed dy exceeds max_lat, reduce dy to land at max_lat
+    proposed_y = particles.y + particles.dy
+    excess = np.maximum(proposed_y - max_lat, 0.0)
+    particles.dy -= excess
+
+
+def RecoverOutOfBounds(particle, fieldset, time):
+    particle.delete()
+
+
 def simulate(spec_file:str):
 
     with open(spec_file, "rb") as f:
@@ -131,7 +143,7 @@ def simulate(spec_file:str):
     )
 
     # combine Argo vertical movement kernel with built-in Advection kernel
-    kernels = [ArgoVerticalMovement, parcels.kernels.AdvectionRK4, parcels.kernels.AdvectionDiffusionEM]
+    kernels = [ArgoVerticalMovement, parcels.kernels.AdvectionDiffusionEM, ClampNorthPole]
 
     if spec['mission_parameters']['overwrite']:
         mode = 'w'
